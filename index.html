@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DOS Chess</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <style>
+        body {
+            background-color: #000;
+            color: #33ff33; /* Phosphor Green */
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 18px;
+            margin: 40px;
+            /* Subtle text shadow for CRT glow effect */
+            text-shadow: 0px 0px 4px #33ff33; 
+        }
+        #terminal {
+            max-width: 600px;
+        }
+        #board-container {
+            white-space: pre;
+            line-height: 1.2;
+            margin-bottom: 20px;
+        }
+        .input-line {
+            display: flex;
+            align-items: center;
+        }
+        #prompt {
+            margin-right: 10px;
+        }
+        input {
+            background: transparent;
+            color: #33ff33;
+            border: none;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 18px;
+            outline: none;
+            width: 150px;
+            text-transform: lowercase;
+            text-shadow: 0px 0px 4px #33ff33;
+        }
+        /* Custom blinking cursor to simulate DOS */
+        input:focus {
+            caret-color: #33ff33;
+        }
+        #message {
+            margin-top: 20px;
+            min-height: 1.5em;
+        }
+        .header {
+            margin-bottom: 20px;
+            white-space: pre;
+        }
+    </style>
+</head>
+<body>
+
+<div id="terminal">
+    <div class="header">
+GNU Chess 4.0 (Browser Edition)
+Initializing... OK.
+Type moves as 'e4', 'Nf3', or 'e2e4'.
+    </div>
+    
+    <div id="board-container"></div>
+    
+    <div id="message"></div>
+    
+    <div class="input-line">
+        <span id="prompt">White (1):</span>
+        <input type="text" id="cmd" autofocus autocomplete="off" spellcheck="false">
+    </div>
+</div>
+
+<script>
+    const game = new Chess();
+    const boardEl = document.getElementById('board-container');
+    const cmdEl = document.getElementById('cmd');
+    const msgEl = document.getElementById('message');
+    const promptEl = document.getElementById('prompt');
+
+    let moveNumber = 1;
+
+    // Render the ASCII board
+    function renderBoard() {
+        let str = "   +---+---+---+---+---+---+---+---+\n";
+        const board = game.board();
+        
+        for (let i = 0; i < 8; i++) {
+            str += ` ${8 - i} |`;
+            for (let j = 0; j < 8; j++) {
+                const piece = board[i][j];
+                if (piece) {
+                    // Uppercase for White, lowercase for Black
+                    const pStr = piece.color === 'w' ? piece.type.toUpperCase() : piece.type.toLowerCase();
+                    str += ` ${pStr} |`;
+                } else {
+                    str += "   |";
+                }
+            }
+            str += "\n   +---+---+---+---+---+---+---+---+\n";
+        }
+        str += "     a   b   c   d   e   f   g   h\n";
+        boardEl.textContent = str;
+    }
+
+    // Update the input prompt text
+    function updatePrompt(color) {
+        const colorName = color === 'w' ? 'White' : 'Black';
+        promptEl.textContent = `${colorName} (${moveNumber}):`;
+    }
+
+    // A simple computer opponent
+    function makeComputerMove() {
+        if (game.game_over()) return;
+
+        msgEl.textContent = "Thinking...";
+        
+        // Slight delay to simulate the 90s CPU struggling 
+        setTimeout(() => {
+            const moves = game.moves({ verbose: true });
+            
+            // Basic AI: Prioritize captures, otherwise random
+            moves.sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0));
+            const bestValue = moves[0].captured ? 1 : 0;
+            const bestMoves = moves.filter(m => (m.captured ? 1 : 0) === bestValue);
+            
+            const randomMove = bestMoves[Math.floor(Math.random() * bestMoves.length)];
+            game.move(randomMove.san);
+            
+            renderBoard();
+            moveNumber++;
+            updatePrompt('w');
+            msgEl.textContent = `Computer played: ${randomMove.san}`;
+            
+            checkGameOver();
+        }, 600);
+    }
+
+    function checkGameOver() {
+        if (game.in_checkmate()) {
+            msgEl.textContent += " -- Checkmate! Game Over.";
+            cmdEl.disabled = true;
+        } else if (game.in_draw() || game.in_stalemate()) {
+            msgEl.textContent += " -- Draw! Game Over.";
+            cmdEl.disabled = true;
+        } else if (game.in_check()) {
+            msgEl.textContent += " -- Check!";
+        }
+    }
+
+    // Listen for the Enter key
+    cmdEl.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            const move = cmdEl.value.trim();
+            cmdEl.value = '';
+            
+            if (move.toLowerCase() === 'quit' || move.toLowerCase() === 'exit') {
+                msgEl.textContent = "Chicken!";
+                cmdEl.disabled = true;
+                return;
+            }
+
+            // Attempt to make the user's move
+            // {sloppy: true} allows formats like e2e4 instead of forcing SAN
+            const result = game.move(move, { sloppy: true });
+
+            if (!result) {
+                msgEl.textContent = `Illegal move: ${move}`;
+                return;
+            }
+
+            // Move successful
+            msgEl.textContent = "";
+            renderBoard();
+            checkGameOver();
+
+            if (!game.game_over()) {
+                updatePrompt('b');
+                makeComputerMove();
+            }
+        }
+    });
+
+    // Initial render
+    renderBoard();
+    updatePrompt('w');
+
+    // Keep focus on input for seamless typing
+    document.addEventListener('click', () => cmdEl.focus());
+</script>
+
+</body>
+</html>
