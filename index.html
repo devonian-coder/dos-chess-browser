@@ -3,194 +3,281 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DOS Chess</title>
+    <title>DOS Chess v9.0 - VGA Edition</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
     <style>
+        :root {
+            --dos-green: #33ff33;
+            --dos-blue: #0000aa;
+            --dos-cyan: #00ffff;
+            --dos-bg: #000000;
+        }
+
         body {
-            background-color: #000;
-            color: #33ff33; /* Phosphor Green */
+            background-color: var(--dos-bg);
+            color: var(--dos-green);
             font-family: 'Courier New', Courier, monospace;
-            font-size: 18px;
-            margin: 40px;
-            /* Subtle text shadow for CRT glow effect */
-            text-shadow: 0px 0px 4px #33ff33; 
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            overflow: hidden;
         }
-        #terminal {
-            max-width: 600px;
+
+        #wrapper { display: flex; width: 100%; max-width: 1200px; height: 95vh; gap: 20px; }
+
+        /* Left Side: GUI Board */
+        #game-area { flex: 1.5; display: flex; flex-direction: column; }
+        
+        #board {
+            display: grid;
+            grid-template-columns: 30px repeat(8, 60px);
+            grid-template-rows: repeat(8, 60px) 30px;
+            border: 2px solid var(--dos-green);
+            width: fit-content;
+            background: #000;
         }
-        #board-container {
-            white-space: pre;
-            line-height: 1.2;
-            margin-bottom: 20px;
-        }
-        .input-line {
+
+        .square {
+            width: 60px;
+            height: 60px;
             display: flex;
             align-items: center;
+            justify-content: center;
+            font-size: 45px;
+            cursor: default;
         }
-        #prompt {
-            margin-right: 10px;
+
+        /* VGA Color Palette for Board */
+        .dark { background-color: #005500; }
+        .light { background-color: #00aa00; }
+        
+        /* Piece Colors */
+        .piece-w { color: #fff; filter: drop-shadow(2px 2px #000); }
+        .piece-b { color: #000; filter: drop-shadow(1px 1px #fff); }
+
+        .label {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            color: var(--dos-cyan);
+            background: #222;
         }
-        input {
-            background: transparent;
-            color: #33ff33;
-            border: none;
-            font-family: 'Courier New', Courier, monospace;
-            font-size: 18px;
-            outline: none;
-            width: 150px;
-            text-transform: lowercase;
-            text-shadow: 0px 0px 4px #33ff33;
-        }
-        /* Custom blinking cursor to simulate DOS */
-        input:focus {
-            caret-color: #33ff33;
-        }
-        #message {
-            margin-top: 20px;
-            min-height: 1.5em;
-        }
-        .header {
-            margin-bottom: 20px;
-            white-space: pre;
-        }
+
+        /* UI Elements */
+        #controls { margin-top: 15px; }
+        #message { color: #ffff33; font-weight: bold; margin-bottom: 10px; min-height: 1.2em; }
+        .input-line { display: flex; background: #222; padding: 10px; border: 1px solid var(--dos-green); }
+        #prompt { margin-right: 10px; color: var(--dos-cyan); }
+        input { background: transparent; color: var(--dos-green); border: none; outline: none; font-family: inherit; font-size: 18px; width: 100%; }
+
+        /* Sidebar Table */
+        #sidebar { flex: 1; border: 1px solid var(--dos-green); display: flex; flex-direction: column; background: #000055; }
+        #sidebar-header { background: var(--dos-green); color: #000; padding: 5px; text-align: center; font-weight: bold; }
+        #history-container { flex-grow: 1; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { color: var(--dos-cyan); border-bottom: 1px solid var(--dos-green); padding: 5px; }
+        td { padding: 5px; border-bottom: 1px solid #000044; vertical-align: top; }
+        .theory { color: var(--dos-cyan); font-size: 11px; display: block; }
+
+        #hint-bar { background: #333; padding: 10px; margin-top: 10px; color: #ffaa00; font-style: italic; border: 1px solid #ffaa00; }
     </style>
 </head>
 <body>
 
-<div id="terminal">
-    <div class="header">
-GNU Chess 4.0 (Browser Edition)
-Initializing... OK.
-Type moves as 'e4', 'Nf3', or 'e2e4'.
+<div id="wrapper">
+    <div id="game-area">
+        <div id="message">SYSTEM READY. PLEASE ENTER MOVE OR 'WHITE'/'BLACK'.</div>
+        
+        <div id="board"></div>
+
+        <div id="controls">
+            <div class="input-line">
+                <span id="prompt">USER></span>
+                <input type="text" id="cmd" autofocus autocomplete="off" spellcheck="false">
+            </div>
+            <div id="hint-bar">HINT: Analysis running...</div>
+        </div>
     </div>
-    
-    <div id="board-container"></div>
-    
-    <div id="message"></div>
-    
-    <div class="input-line">
-        <span id="prompt">White (1):</span>
-        <input type="text" id="cmd" autofocus autocomplete="off" spellcheck="false">
+
+    <div id="sidebar">
+        <div id="sidebar-header">THEORY LOG V9.0</div>
+        <div id="history-container">
+            <table>
+                <thead><tr><th>#</th><th>WHITE</th><th>BLACK</th></tr></thead>
+                <tbody id="history-body"></tbody>
+            </table>
+        </div>
     </div>
 </div>
 
 <script>
     const game = new Chess();
-    const boardEl = document.getElementById('board-container');
-    const cmdEl = document.getElementById('cmd');
+    const boardEl = document.getElementById('board');
+    const historyBody = document.getElementById('history-body');
+    const cmdInput = document.getElementById('cmd');
     const msgEl = document.getElementById('message');
-    const promptEl = document.getElementById('prompt');
+    const hintEl = document.getElementById('hint-bar');
 
-    let moveNumber = 1;
+    const pieces = {
+        'p': '♟', 'r': '♜', 'n': '♞', 'b': '♝', 'q': '♛', 'k': '♚',
+        'P': '♙', 'R': '♖', 'N': '♘', 'B': '♗', 'Q': '♕', 'K': '♔'
+    };
 
-    // Render the ASCII board
+    // DEEP OPENING BOOK (Used for AI Logic + Display)
+    const openingBook = {
+        "e4": "King's Pawn",
+        "e4 c5": "Sicilian Defense",
+        "e4 c5 Nf3": "Sicilian: Open Prep",
+        "e4 c5 Nf3 d6": "Sicilian: Classical",
+        "e4 c5 Nf3 d6 d4": "Sicilian: Open",
+        "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3": "Sicilian: Open Main Line",
+        "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6": "Sicilian: Najdorf Variation",
+        "e4 e5": "Open Game",
+        "e4 e5 Nf3": "King's Knight Opening",
+        "e4 e5 Nf3 Nc6": "King's Knight: Normal",
+        "e4 e5 Nf3 Nc6 Bb5": "Ruy Lopez",
+        "e4 e5 Nf3 Nc6 Bb5 a6": "Ruy Lopez: Morphy Defense",
+        "d4": "Queen's Pawn",
+        "d4 d5": "Closed Game",
+        "d4 d5 c4": "Queen's Gambit"
+    };
+
     function renderBoard() {
-        let str = "   +---+---+---+---+---+---+---+---+\n";
-        const board = game.board();
-        
+        boardEl.innerHTML = '';
+        const position = game.board();
+
         for (let i = 0; i < 8; i++) {
-            str += ` ${8 - i} |`;
+            // Row Label
+            const label = document.createElement('div');
+            label.className = 'label';
+            label.textContent = 8 - i;
+            boardEl.appendChild(label);
+
             for (let j = 0; j < 8; j++) {
-                const piece = board[i][j];
+                const square = document.createElement('div');
+                const isDark = (i + j) % 2 === 1;
+                square.className = `square ${isDark ? 'dark' : 'light'}`;
+                
+                const piece = position[i][j];
                 if (piece) {
-                    // Uppercase for White, lowercase for Black
-                    const pStr = piece.color === 'w' ? piece.type.toUpperCase() : piece.type.toLowerCase();
-                    str += ` ${pStr} |`;
-                } else {
-                    str += "   |";
+                    const span = document.createElement('span');
+                    span.className = `piece-${piece.color}`;
+                    span.textContent = pieces[piece.color === 'w' ? piece.type.toUpperCase() : piece.type.toLowerCase()];
+                    square.appendChild(span);
                 }
+                boardEl.appendChild(square);
             }
-            str += "\n   +---+---+---+---+---+---+---+---+\n";
         }
-        str += "     a   b   c   d   e   f   g   h\n";
-        boardEl.textContent = str;
+
+        // Bottom Labels (a-h)
+        boardEl.appendChild(document.createElement('div')); // Corner spacer
+        ['a','b','c','d','e','f','g','h'].forEach(l => {
+            const div = document.createElement('div');
+            div.className = 'label';
+            div.textContent = l;
+            boardEl.appendChild(div);
+        });
+
+        updateUI();
     }
 
-    // Update the input prompt text
-    function updatePrompt(color) {
-        const colorName = color === 'w' ? 'White' : 'Black';
-        promptEl.textContent = `${colorName} (${moveNumber}):`;
+    function updateUI() {
+        // Update Sidebar
+        historyBody.innerHTML = '';
+        const hist = game.history();
+        for (let i = 0; i < hist.length; i += 2) {
+            const row = document.createElement('tr');
+            const wTheory = getTheory(hist.slice(0, i+1));
+            const bTheory = hist[i+1] ? getTheory(hist.slice(0, i+2)) : "";
+            
+            row.innerHTML = `<td>${Math.floor(i/2)+1}</td>
+                             <td>${hist[i]} <span class="theory">${wTheory}</span></td>
+                             <td>${hist[i+1] || ''} <span class="theory">${bTheory}</span></td>`;
+            historyBody.appendChild(row);
+        }
+
+        // Update Hint
+        const moves = game.moves();
+        if (moves.length > 0) {
+            let hintMove = moves[0];
+            let hintTheory = "Standard play";
+            for (let m of moves) {
+                const theory = openingBook[[...game.history(), m].join(' ')];
+                if (theory) { hintMove = m; hintTheory = theory; break; }
+            }
+            hintEl.textContent = `HINT: Consider ${hintMove} (${hintTheory})`;
+        }
     }
 
-    // A simple computer opponent
+    function getTheory(h) { return openingBook[h.join(' ')] || ""; }
+
     function makeComputerMove() {
         if (game.game_over()) return;
-
-        msgEl.textContent = "Thinking...";
         
-        // Slight delay to simulate the 90s CPU struggling 
+        msgEl.textContent = "CPU ANALYSING...";
+        
         setTimeout(() => {
-            const moves = game.moves({ verbose: true });
-            
-            // Basic AI: Prioritize captures, otherwise random
-            moves.sort((a, b) => (b.captured ? 1 : 0) - (a.captured ? 1 : 0));
-            const bestValue = moves[0].captured ? 1 : 0;
-            const bestMoves = moves.filter(m => (m.captured ? 1 : 0) === bestValue);
-            
-            const randomMove = bestMoves[Math.floor(Math.random() * bestMoves.length)];
-            game.move(randomMove.san);
-            
+            const moves = game.moves();
+            let chosenMove = null;
+
+            // 1. TRY TO FOLLOW THEORY (90% chance)
+            if (Math.random() < 0.9) {
+                for (let m of moves) {
+                    if (openingBook[[...game.history(), m].join(' ')]) {
+                        chosenMove = m;
+                        break;
+                    }
+                }
+            }
+
+            // 2. TACTICAL (Captures)
+            if (!chosenMove) {
+                const captures = moves.filter(m => m.includes('x'));
+                chosenMove = captures.length > 0 ? captures[0] : moves[Math.floor(Math.random() * moves.length)];
+            }
+
+            game.move(chosenMove);
             renderBoard();
-            moveNumber++;
-            updatePrompt('w');
-            msgEl.textContent = `Computer played: ${randomMove.san}`;
-            
-            checkGameOver();
+            msgEl.textContent = `CPU PLAYED: ${chosenMove}`;
+            checkStatus();
         }, 600);
     }
 
-    function checkGameOver() {
-        if (game.in_checkmate()) {
-            msgEl.textContent += " -- Checkmate! Game Over.";
-            cmdEl.disabled = true;
-        } else if (game.in_draw() || game.in_stalemate()) {
-            msgEl.textContent += " -- Draw! Game Over.";
-            cmdEl.disabled = true;
-        } else if (game.in_check()) {
-            msgEl.textContent += " -- Check!";
-        }
+    function checkStatus() {
+        if (game.in_checkmate()) msgEl.textContent = "STATUS: CHECKMATE. SESSION OVER.";
+        else if (game.in_check()) msgEl.textContent = "STATUS: WARNING - CHECK DETECTED.";
     }
 
-    // Listen for the Enter key
-    cmdEl.addEventListener('keydown', function(e) {
+    cmdInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
-            const move = cmdEl.value.trim();
-            cmdEl.value = '';
-            
-            if (move.toLowerCase() === 'quit' || move.toLowerCase() === 'exit') {
-                msgEl.textContent = "Chicken!";
-                cmdEl.disabled = true;
+            const val = cmdInput.value.trim().toLowerCase();
+            cmdInput.value = '';
+
+            if (val === 'reset' || val === 'white') { game.reset(); renderBoard(); return; }
+            if (val === 'black') { game.reset(); renderBoard(); makeComputerMove(); return; }
+
+            let move = game.move(val, { sloppy: true });
+            if (!move && val.length >= 2) {
+                // Try to handle nf3 -> Nf3
+                const p = val.charAt(0).toUpperCase() + val.slice(1);
+                move = game.move(p, { sloppy: true });
+            }
+
+            if (!move) {
+                msgEl.textContent = "ERROR: ILLEGAL COMMAND.";
                 return;
             }
 
-            // Attempt to make the user's move
-            // {sloppy: true} allows formats like e2e4 instead of forcing SAN
-            const result = game.move(move, { sloppy: true });
-
-            if (!result) {
-                msgEl.textContent = `Illegal move: ${move}`;
-                return;
-            }
-
-            // Move successful
-            msgEl.textContent = "";
             renderBoard();
-            checkGameOver();
-
-            if (!game.game_over()) {
-                updatePrompt('b');
-                makeComputerMove();
-            }
+            if (!game.game_over()) makeComputerMove();
+            else checkStatus();
         }
     });
 
-    // Initial render
     renderBoard();
-    updatePrompt('w');
-
-    // Keep focus on input for seamless typing
-    document.addEventListener('click', () => cmdEl.focus());
+    document.addEventListener('click', () => cmdInput.focus());
 </script>
-
 </body>
 </html>
